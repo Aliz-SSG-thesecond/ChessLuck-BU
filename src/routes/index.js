@@ -1,6 +1,5 @@
 const express = require('express')
 const router = express.Router()
-const isAuthenticatedUser = require('../middlewares/authMiddleware.js');
 const mongoose = require("mongoose");
 
 router.use('/auth', require('./authRoutes'))
@@ -17,20 +16,21 @@ router.get(['/about', '/community', '/learn'], (req, res) => {
 });
 
 //kub probes:
-
 router.get('/health/live', (req, res) => {
   res.status(200).json({ status: 'ok' });
 });
 
 router.get('/health/ready', async (req, res) => {
   try {
-    await mongoose.connection.db.ping();
+    await mongoose.connection.db.admin().ping();
 
     res.status(200).json({
       status: 'ready',
       mongodb: 'ok'
     });
   } catch (err) {
+    console.error('Readiness check failed:', err);
+
     res.status(503).json({
       status: 'not_ready',
       mongodb: 'unavailable'

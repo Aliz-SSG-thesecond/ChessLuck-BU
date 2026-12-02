@@ -4,10 +4,12 @@ services:
     build: .
     env_file:
       - .env
+    environment:
+      - DATABASE_LOCAL=mongodb://mongodb:27017/chessluck
     depends_on:
       - mongodb
-    expose:
-      - "5000"
+    ports:
+      - "5000:5000"
     restart: unless-stopped
 
   mongodb:

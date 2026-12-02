@@ -1,160 +1,80 @@
-const nodemailer = require('nodemailer');
-const smtptransport = nodemailer.createTransport({
-        service: 'Gmail',
-        auth: {
-            user: process.env.Gmail_Email,
-            pass: process.env.Gmail_Password,
-        }
-    });
-function recoverypassword(token, User, host) {
+const nodemailer = require("nodemailer");
+const config = require("../config");
+const logger = require("../logger");
 
-
-    const mailOptions = {
-        to: User.email,
-        from: "ChessLuck Support",
-        subject: "Email recovery",
-        html: `<!DOCTYPE html>
-        <html>
-        <head>
-            <meta charset="UTF-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>Password Recovery</title>
-            <style>
-                body {
-                    font-family: 'Arial', sans-serif;
-                    background-color: #111827;
-                    margin: 0;
-                    padding: 0;
-                    color: #333;
-                }
-                .container {
-                    max-width: 600px;
-                    margin: 20px auto;
-                    background:rgb(250, 250, 250);
-                    border-radius: 10px;
-                    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-                    overflow: hidden;
-                }
-                .header {
-                    background: #60a5fa;
-                    color: white;
-                    padding: 20px;
-                    text-align: center;
-                }
-                .content {
-                    padding: 30px;
-                    line-height: 1.6;
-                }
-                .button {
-                    display: inline-block;
-                    background: #60a5fa;
-                    color: white !important;
-                    text-decoration: none;
-                    padding: 12px 25px;
-                    border-radius: 5px;
-                    font-weight: bold;
-                    margin: 15px 0;
-                }
-                .footer {
-                    text-align: center;
-                    padding: 15px;
-                    font-size: 12px;
-                    color: #777;
-                    background:rgb(243, 243, 243);
-                }
-            </style>
-        </head>
-        <body>
-            <div class="container">
-                <div class="header">
-                    <h1>Password Reset</h1>
-                </div>
-                <div class="content">
-                    <p>Hello,</p>
-                    <p>We received a request to reset your password. Click the button below to proceed:</p>
-                    <p>
-                        <a href="https://${host}/auth/reset/${token}" class="button">Reset Password</a>
-                    </p>
-                    <p>If you didn’t request this, please ignore this email—your account is secure.</p>
-                    <p>Thanks,<br>ChessLuck Team</p>
-                </div>
-                <div class="footer">
-                    <p>&copy; 2024 ChessLuck. All rights reserved.</p>
-                </div>
-            </div>
-        </body>
-        </html>`
-    };
-
-    return smtptransport.sendMail(mailOptions);
+function transport() {
+  if (!config.email.user || !config.email.pass) return null;
+  return nodemailer.createTransport({
+    service: "Gmail",
+    auth: {
+      user: config.email.user,
+      pass: config.email.pass,
+    },
+  });
 }
 
-
-function passwordchanged(User) {
-    const mailOptions = {
-        to: User.email,
-        from: "ChessLuck Support",
-        subject: "Password Changed",
-        html: `<!DOCTYPE html>
-        <html>
-        <head>
-            <meta charset="UTF-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>Password Changed</title>
-            <style>
-                body {
-                    font-family: 'Arial', sans-serif;
-                    background-color: #111827;
-                    margin: 0;
-                    padding: 0;
-                    color: #333;
-                }
-                .container {
-                    max-width: 600px;
-                    margin: 20px auto;
-                    background:rgb(250, 250, 250);
-                    border-radius: 10px;
-                    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-                    overflow: hidden;
-                }
-                .header {
-                    background: #60a5fa;
-                    color: white;
-                    padding: 20px;
-                    text-align: center;
-                }
-                .content {
-                    padding: 30px;
-                    line-height: 1.6;
-                }
-                .footer {
-                    text-align: center;
-                    padding: 15px;
-                    font-size: 12px;
-                    color: #777;
-                    background:rgb(243, 243, 243);
-                }
-            </style>
-        </head>
-        <body>
-            <div class="container">
-                <div class="header">
-                    <h1>Password Changed</h1>
-                </div>
-                <div class="content">
-                    <p>Hello dear ${User.username},</p>
-                    <p>Your password has been changed successfully.</p>
-                </div>
-                <div class="footer">
-                    <p>&copy; 2024 ChessLuck. All rights reserved.</p>
-                </div>
-            </div>
-        </body>
-        </html>`
-    };
-
-    return smtptransport.sendMail(mailOptions);
+async function send(mailOptions) {
+  const smtp = transport();
+  if (!smtp) {
+    logger.info({ to: mailOptions.to, subject: mailOptions.subject }, "email skipped; no mailbox configured");
+    return;
+  }
+  await smtp.sendMail(mailOptions);
 }
 
-module.exports = { recoverypassword, passwordchanged };
+function shell(title, body) {
+  return `<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"><title>${title}</title></head>
+<body style="font-family: Georgia, serif; background:#111827; margin:0; padding:24px;">
+  <div style="max-width:560px;margin:0 auto;background:#fafafa;border-radius:10px;overflow:hidden;">
+    <div style="background:#60a5fa;color:white;padding:20px;text-align:center;"><h1 style="margin:0;">${title}</h1></div>
+    <div style="padding:28px;line-height:1.6;color:#333;">${body}</div>
+    <div style="text-align:center;padding:14px;font-size:12px;color:#777;">ChessLuck</div>
+  </div>
+</body>
+</html>`;
+}
 
+function recoverypassword(link, user) {
+  return send({
+    to: user.email,
+    from: "ChessLuck Support",
+    subject: "Password recovery",
+    html: shell(
+      "Password Reset",
+      `<p>Hello,</p>
+       <p>We received a request to reset your password.</p>
+       <p><a href="${link}">Reset password</a></p>
+       <p>If you did not request this, you can ignore this email.</p>`
+    ),
+  });
+}
+
+function passwordchanged(user) {
+  return send({
+    to: user.email,
+    from: "ChessLuck Support",
+    subject: "Password changed",
+    html: shell(
+      "Password Changed",
+      `<p>Hello ${user.username},</p><p>Your password has been changed.</p>`
+    ),
+  });
+}
+
+function sendVerification(link, user) {
+  return send({
+    to: user.email,
+    from: "ChessLuck Support",
+    subject: "Verify your ChessLuck email",
+    html: shell(
+      "Verify your email",
+      `<p>Hello ${user.username},</p>
+       <p>Confirm this address to sign in.</p>
+       <p><a href="${link}">Verify email</a></p>`
+    ),
+  });
+}
+
+module.exports = { recoverypassword, passwordchanged, sendVerification };

@@ -141,6 +141,7 @@
             <div class="flex items-center space-x-6">
                 <a href="/" class="nav-link">Home</a>
                 <form action="/game/play/<%= currentUser.id %>" method="post" class="nav-form">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                     <button type="submit">Play</button>
                 </form>
                 <a href="/learn" class="nav-link">Learn</a>
@@ -165,6 +166,51 @@
                 <input type="text" name="q" placeholder="Search users..." class="search-input">
             </form>
         </header>
+
+        <% if ((incoming && incoming.length > 0) || (outgoing && outgoing.length > 0)) { %>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-10">
+            <div class="friend-card" style="align-items:stretch;text-align:left;">
+                <h2 class="friend-email" style="text-transform:uppercase;letter-spacing:0.12em;color:var(--brass);font-weight:600;">Incoming requests</h2>
+                <% if (incoming && incoming.length > 0) { %>
+                    <% incoming.forEach(item => { %>
+                        <div class="flex items-center justify-between" style="margin-top:0.6rem;">
+                            <span class="friend-name" style="font-size:0.95rem;"><%= (item.from && item.from.username) || 'Unknown' %></span>
+                            <div class="card-actions" style="margin-top:0;">
+                                <form action="/friends/accept/<%= item._id %>" method="POST">
+                                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                                    <button class="action-btn btn-add">Accept</button>
+                                </form>
+                                <form action="/friends/decline/<%= item._id %>" method="POST">
+                                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                                    <button class="action-btn btn-remove">Decline</button>
+                                </form>
+                            </div>
+                        </div>
+                    <% }) %>
+                <% } else { %>
+                    <p class="friend-email" style="margin-top:0.6rem;">No pending requests.</p>
+                <% } %>
+            </div>
+            <div class="friend-card" style="align-items:stretch;text-align:left;">
+                <h2 class="friend-email" style="text-transform:uppercase;letter-spacing:0.12em;color:var(--brass);font-weight:600;">Outgoing requests</h2>
+                <% if (outgoing && outgoing.length > 0) { %>
+                    <% outgoing.forEach(item => { %>
+                        <div class="flex items-center justify-between" style="margin-top:0.6rem;">
+                            <span class="friend-name" style="font-size:0.95rem;"><%= (item.to && item.to.username) || 'Unknown' %></span>
+                            <div class="card-actions" style="margin-top:0;">
+                                <form action="/friends/cancel/<%= item._id %>" method="POST">
+                                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                                    <button class="action-btn btn-remove">Cancel</button>
+                                </form>
+                            </div>
+                        </div>
+                    <% }) %>
+                <% } else { %>
+                    <p class="friend-email" style="margin-top:0.6rem;">No outgoing requests.</p>
+                <% } %>
+            </div>
+        </div>
+        <% } %>
 
         <!-- Friends Grid -->
         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
@@ -193,8 +239,9 @@
 
                       <!-- Action Buttons -->
                       <div class="card-actions">
-                            <% if (currentUser.friends.includes(user._id)) { %>
+                            <% if (friendIds && friendIds.has(String(user._id))) { %>
                               <form action="/friends/remove/<%= user._id %>" method="POST">
+                                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                                   <button class="action-btn btn-remove">
                                       <span class="ic" aria-hidden="true"></span> Remove
                                   </button>
@@ -206,6 +253,7 @@
                               </form>
                           <% } else { %>
                               <form action="/friends/add/<%= user._id %>" method="POST">
+                                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                                   <button class="action-btn btn-add">
                                       <span class="ic" aria-hidden="true"></span> Add Friend
                                   </button>

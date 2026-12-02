@@ -382,9 +382,6 @@
 <script>
   const socket = io();
 
-  // Register this user with server
-  socket.emit("registerUser", "<%= userId %>");
-
   // If matched → redirect instantly
   socket.on("goToDeckSelection", (data) => {
     window.location.href = `/game/${data.gameId}/deck-selection`;

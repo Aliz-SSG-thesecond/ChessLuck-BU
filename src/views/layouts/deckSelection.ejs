@@ -262,10 +262,6 @@
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const socket = io();
-            // Register user to receive events
-            <% if (typeof currentUserId !== 'undefined') { %>
-            socket.emit('registerUser', '<%= currentUserId %>');
-            <% } %>
 
             // If both decks selected anywhere, redirect to game page
             socket.on('bothDecksSelected', function(data) {
@@ -319,7 +315,7 @@
                         const resp = await fetch(`/game/<%= gameId %>/deck-selection`, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                            body: new URLSearchParams({ selectedDeck })
+                            body: new URLSearchParams({ selectedDeck, _csrf: "<%= csrfToken %>" })
                         });
                         // We rely on socket event to redirect when both are ready
                     } catch (e) {

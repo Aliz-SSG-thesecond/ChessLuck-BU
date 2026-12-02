@@ -287,18 +287,18 @@
                               fill="none" stroke="#3B2A1E" stroke-width="1.3" stroke-linejoin="round"/>
                         <rect x="8" y="27" width="14" height="2.2" fill="none" stroke="#3B2A1E" stroke-width="1.3"/>
                     </svg>
-                    <span class="brand-name"><a href="http://localhost:5000/">ChessMaster</a></span>
+                    <span class="brand-name"><a href="/">ChessMaster</a></span>
                 </div>
 
                 <div class="hidden md:flex space-x-8">
-                    <a href="http://localhost:5000/" class="nav-link">Home</a>
-                    <a href="http://localhost:5000/learn" class="nav-link">Puzzles</a>
-                    <a href="http://localhost:5000/learn" class="nav-link">Learn</a>
+                    <a href="/" class="nav-link">Home</a>
+                    <a href="/learn" class="nav-link">Puzzles</a>
+                    <a href="/learn" class="nav-link">Learn</a>
                 </div>
 
                 <div class="flex items-center space-x-5">
-                    <button class="btn-ghost hidden md:block"><a href="http://localhost:5000/login">Sign up</a></button>
-                    <button class="btn-outline"><a href="http://localhost:5000/login">Log In</a></button>
+                    <button class="btn-ghost hidden md:block"><a href="/auth/login">Sign up</a></button>
+                    <button class="btn-outline"><a href="/auth/login">Log In</a></button>
                     <button class="md:hidden text-xl" aria-label="Open menu">
                         <span class="hamburger-icon"><span></span><span></span><span></span></span>
                     </button>
@@ -346,6 +346,7 @@
                     <!-- Login Form -->
                     <div id="login-form" class="auth-form-wrap">
                         <form action="/auth/login" method="POST">
+                            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
 
                             <div class="mb-5">
                                 <label for="login-username">Username</label>
@@ -366,10 +367,19 @@
                         <div class="recovery-note">
                             Forgot your password? <button id="recovery"><a href="/auth/recovery">Recover password</a></button>
                         </div>
+                        <div class="recovery-note">
+                            Need to verify your email? Resend the link:
+                            <form action="/auth/verify/resend" method="POST" style="display:inline;">
+                                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                                <input type="email" name="email" placeholder="you@example.com" required style="padding:0.25rem 0.4rem;">
+                                <button type="submit">Resend</button>
+                            </form>
+                        </div>
                     </div>
 
                     <!-- Signup Form (hidden by default) -->
                     <form action="/auth/signup" method="POST">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                         <div id="signup-form" class="auth-form-wrap hidden">
 
                             <div class="mb-5">
@@ -418,43 +428,43 @@
                         <p class="brand-blurb">A quieter place to play. Rated games, real lessons, and a
                             board that stays out of the way.</p>
                         <div class="flex space-x-2 mt-6">
-                            <a href="http://localhost:5000/about" class="social-mark">X</a>
-                            <a href="http://localhost:5000/about" class="social-mark">FB</a>
-                            <a href="http://localhost:5000/about" class="social-mark">IG</a>
-                            <a href="http://localhost:5000/about" class="social-mark">YT</a>
+                            <a href="/about" class="social-mark">X</a>
+                            <a href="/about" class="social-mark">FB</a>
+                            <a href="/about" class="social-mark">IG</a>
+                            <a href="/about" class="social-mark">YT</a>
                         </div>
                     </div>
 
                     <div>
                         <h3 class="footer-heading mb-4">Play</h3>
                         <ul class="space-y-2">
-                            <li><a href="http://localhost:5000/play" class="footer-link">Live Chess</a></li>
-                            <li><a href="http://localhost:5000/learn" class="footer-link">Computer</a></li>
-                            <li><a href="http://localhost:5000/friends" class="footer-link">Friends</a></li>
-                            <li><a href="http://localhost:5000/learn" class="footer-link">Tournaments</a></li>
-                            <li><a href="http://localhost:5000/learn" class="footer-link">Variants</a></li>
+                            <li><a href="/play" class="footer-link">Live Chess</a></li>
+                            <li><a href="/learn" class="footer-link">Computer</a></li>
+                            <li><a href="/friends" class="footer-link">Friends</a></li>
+                            <li><a href="/learn" class="footer-link">Tournaments</a></li>
+                            <li><a href="/learn" class="footer-link">Variants</a></li>
                         </ul>
                     </div>
 
                     <div>
                         <h3 class="footer-heading mb-4">Learn</h3>
                         <ul class="space-y-2">
-                            <li><a href="http://localhost:5000/learn" class="footer-link">Lessons</a></li>
-                            <li><a href="http://localhost:5000/learn" class="footer-link">Puzzles</a></li>
-                            <li><a href="http://localhost:5000/learn" class="footer-link">Practice</a></li>
-                            <li><a href="http://localhost:5000/learn" class="footer-link">Analysis</a></li>
-                            <li><a href="http://localhost:5000/learn" class="footer-link">Opening Explorer</a></li>
+                            <li><a href="/learn" class="footer-link">Lessons</a></li>
+                            <li><a href="/learn" class="footer-link">Puzzles</a></li>
+                            <li><a href="/learn" class="footer-link">Practice</a></li>
+                            <li><a href="/learn" class="footer-link">Analysis</a></li>
+                            <li><a href="/learn" class="footer-link">Opening Explorer</a></li>
                         </ul>
                     </div>
 
                     <div>
                         <h3 class="footer-heading mb-4">Company</h3>
                         <ul class="space-y-2">
-                            <li><a href="http://localhost:5000/about" class="footer-link">About</a></li>
-                            <li><a href="http://localhost:5000/about" class="footer-link">Careers</a></li>
-                            <li><a href="http://localhost:5000/about" class="footer-link">Blog</a></li>
-                            <li><a href="http://localhost:5000/about" class="footer-link">Help</a></li>
-                            <li><a href="http://localhost:5000/about" class="footer-link">Contact</a></li>
+                            <li><a href="/about" class="footer-link">About</a></li>
+                            <li><a href="/about" class="footer-link">Careers</a></li>
+                            <li><a href="/about" class="footer-link">Blog</a></li>
+                            <li><a href="/about" class="footer-link">Help</a></li>
+                            <li><a href="/about" class="footer-link">Contact</a></li>
                         </ul>
                     </div>
                 </div>
@@ -462,9 +472,9 @@
                 <div class="mt-12 pt-8 flex flex-col md:flex-row justify-between items-center" style="border-top: 1px solid rgba(242,232,208,0.15);">
                     <p class="text-sm mb-4 md:mb-0" style="color: rgba(242,232,208,0.5);">© 2026 ChessMaster. All rights reserved.</p>
                     <div class="flex space-x-6">
-                        <a href="http://localhost:5000/about" class="text-sm footer-link">Privacy Policy</a>
-                        <a href="http://localhost:5000/about" class="text-sm footer-link">Terms of Service</a>
-                        <a href="http://localhost:5000/about" class="text-sm footer-link">Cookies</a>
+                        <a href="/about" class="text-sm footer-link">Privacy Policy</a>
+                        <a href="/about" class="text-sm footer-link">Terms of Service</a>
+                        <a href="/about" class="text-sm footer-link">Cookies</a>
                     </div>
                 </div>
             </div>

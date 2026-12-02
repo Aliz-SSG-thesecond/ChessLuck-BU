@@ -162,7 +162,7 @@
   <div class="max-w-4xl mx-auto px-4 py-6">
     <!-- Friend Info -->
     <div class="friend-header flex items-center mb-5 p-4">
-      <img src="<%= friend.pfp || '/images/default-pfp.png' %>" class="friend-avatar w-12 h-12" alt="friend" />
+      <img src="<%= friend.pfp || '/images/default-avatar.png' %>" class="friend-avatar w-12 h-12" alt="friend" />
       <div class="ml-4">
         <h3 class="friend-name"><%= friend.username %></h3>
         <p class="status-line flex items-center gap-2">
@@ -185,7 +185,7 @@
             <% const isCurrentUser = msg.sender.toString() === currentUser._id.toString(); %>
             <div class="flex items-start <%= isCurrentUser ? 'justify-end' : '' %>">
               <% if (!isCurrentUser) { %>
-                <img src="<%= friend.pfp || '/images/default-pfp.png' %>" class="msg-avatar w-8 h-8 mt-1 mr-3" alt="friend" />
+                <img src="<%= friend.pfp || '/images/default-avatar.png' %>" class="msg-avatar w-8 h-8 mt-1 mr-3" alt="friend" />
               <% } %>
               <div class="<%= isCurrentUser ? 'text-right' : '' %>">
                 <div class="<%= isCurrentUser ? 'chat-bubble mine' : 'chat-bubble theirs' %> message-bubble inline-block">
@@ -196,7 +196,7 @@
                 </p>
               </div>
               <% if (isCurrentUser) { %>
-                <img src="<%= currentUser.pfp || '/images/default-pfp.png' %>" class="msg-avatar w-8 h-8 mt-1 ml-3" alt="You" />
+                <img src="<%= currentUser.pfp || '/images/default-avatar.png' %>" class="msg-avatar w-8 h-8 mt-1 ml-3" alt="You" />
               <% } %>
             </div>
           <% }) %>
@@ -225,13 +225,13 @@
     const currentUser = {
       _id: "<%= currentUser._id %>",
       username: "<%= currentUser.username %>",
-      pfp: "<%= currentUser.pfp || '/images/default-pfp.png' %>"
+      pfp: "<%= currentUser.pfp || '/images/default-avatar.png' %>"
     };
 
     const friend = {
       _id: "<%= friend._id %>",
       username: "<%= friend.username %>",
-      pfp: "<%= friend.pfp || '/images/default-pfp.png' %>"
+      pfp: "<%= friend.pfp || '/images/default-avatar.png' %>"
     };
 
     document.addEventListener("DOMContentLoaded", () => {

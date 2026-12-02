@@ -1,61 +1,67 @@
-const Message = require('../models/Message');
-const isAuthenticatedUser = require('../middlewares/authMiddleware.js');
-const User = require('../models/User');
+const Message = require("../models/Message");
+const User = require("../models/User");
+const logger = require("../logger");
+const { getUserStatus } = require("../middlewares/authMiddleware");
+const { areFriends } = require("./friendsController");
+const { chatTextSchema } = require("../validation/schemas");
+
+const GENERIC = "Something went wrong. Please try again.";
 
 exports.SendMessage = async (req, res) => {
-    try {
-        const sender = await User.findById(req.user.id);
-        const receiver = await User.findById(req.params.id);
+  try {
+    const friends = await areFriends(req.user._id, req.params.id);
+    if (!friends) return res.status(403).json({ error: "Not friends" });
 
-        if (!sender || !receiver) {
-            return res.status(404).json({ error: "User not found" });
-        }
+    const parsed = chatTextSchema.validate(req.body.message);
+    if (parsed.error) return res.status(400).json({ error: "Message must be 1 to 500 characters." });
 
-        const message = await Message.create({
-            sender: sender._id,
-            receiver: receiver._id,
-            text: req.body.message,
-            time: new Date()
-        });
-
-        res.status(200).json({ success: true, message });
-    } catch (err) {
-        console.error("SendMessage error:", err);
-        res.status(500).json({ error: err.message });
-    }
+    const message = await Message.create({
+      sender: req.user._id,
+      receiver: req.params.id,
+      text: parsed.value,
+      time: new Date(),
+    });
+    return res.status(200).json({ success: true, message });
+  } catch (err) {
+    logger.error({ err }, "send message failed");
+    return res.status(500).json({ error: GENERIC });
+  }
 };
 
 exports.GetMessage = async (req, res) => {
-    try {
-        const user = await User.findById(req.user.id)
-            .populate("friends", "username email lastActive status");
-
-        const friendsWithStatus = user.friends.map(friend => ({
-            ...friend.toObject(),
-            status: isAuthenticatedUser.getUserStatus(friend)
-        }));
-
-        const sender = await User.findById(req.user.id);
-
-        const receiver = friendsWithStatus.find(f => f._id.toString() === req.params.id) ||
-            await User.findById(req.params.id);
-
-        const messages = await Message.find({
-            $or: [
-                { sender: sender._id, receiver: req.params.id },
-                { sender: req.params.id, receiver: sender._id }
-            ]
-        }).sort({ time: 1 });
-
-        res.render("chat", {
-            currentUser: sender,
-            friend: receiver,
-            messages,
-            friends: friendsWithStatus
-        });
-    } catch (err) {
-        console.error("GetMessage error:", err);
-        req.flash("err_msg", "ERROR: " + err.message);
-        res.redirect("/friends");
+  try {
+    const friends = await areFriends(req.user._id, req.params.id);
+    if (!friends) {
+      req.flash("err_msg", "You can only message friends.");
+      return res.redirect("/friends");
     }
+
+    const user = await User.findById(req.user._id).populate(
+      "friends",
+      "username email lastActive status"
+    );
+    const friendsWithStatus = user.friends.map((friend) => ({
+      ...friend.toObject(),
+      status: getUserStatus(friend),
+    }));
+    const receiver = friendsWithStatus.find((friend) => String(friend._id) === String(req.params.id));
+    const messages = await Message.find({
+      gameId: { $exists: false },
+      $or: [
+        { sender: user._id, receiver: req.params.id },
+        { sender: req.params.id, receiver: user._id },
+      ],
+    }).sort({ time: 1 });
+
+    return res.render("chat", {
+      currentUser: user,
+      friend: receiver,
+      messages,
+      friends: friendsWithStatus,
+    });
+  } catch (err) {
+    logger.error({ err }, "get messages failed");
+    req.flash("err_msg", GENERIC);
+    return res.redirect("/friends");
+  }
 };

@@ -194,6 +194,21 @@
     .side-tag.tag-white{ background:var(--parchment); color:var(--walnut); }
     .side-tag.tag-black{ background:var(--walnut); color:var(--parchment); }
 
+    .clock-chip{
+      font-family:'Inter', sans-serif;
+      font-size:0.95rem;
+      font-weight:600;
+      letter-spacing:0.03em;
+      padding:0.35rem 0.7rem;
+      border-radius:2px;
+      border:1px solid var(--parchment-line);
+      background:var(--parchment);
+      color:var(--walnut);
+      min-width:64px;
+      text-align:center;
+    }
+    .clock-chip.active{ border-color:var(--brass); box-shadow:0 0 0 2px rgba(169,129,44,0.22); }
+
     /* ---- Move list ---- */
     .move-row{display:flex;gap:8px;margin-bottom:0;align-items:center;padding:6px 0;border-bottom:1px dashed var(--parchment-line);}
     .move-row:last-child{ border-bottom:none; }
@@ -292,24 +307,30 @@
         <!-- Players -->
         <div class="panel player-row">
           <div class="who">
-            <img src="<%= player1.avatar %>" alt="p1" />
+            <img src="<%= player1.avatar || '/images/default-avatar.png' %>" alt="p1" />
             <div>
               <div class="player-name"><%= player1.username %></div>
-              <div class="player-rating"><%= player1.rating %></div>
+              <div class="player-rating"><%= player1.winRate %>% win rate</div>
             </div>
           </div>
-          <div class="side-tag tag-white">White</div>
+          <div class="flex items-center gap-2">
+            <div class="side-tag tag-white">White</div>
+            <div class="clock-chip" id="whiteClock">10:00</div>
+          </div>
         </div>
 
         <div class="panel player-row">
           <div class="who">
-            <img src="<%= player2.avatar %>" alt="p2" />
+            <img src="<%= player2.avatar || '/images/default-avatar.png' %>" alt="p2" />
             <div>
               <div class="player-name"><%= player2.username %></div>
-              <div class="player-rating"><%= player2.rating %></div>
+              <div class="player-rating"><%= player2.winRate %>% win rate</div>
             </div>
           </div>
-          <div class="side-tag tag-black">Black</div>
+          <div class="flex items-center gap-2">
+            <div class="side-tag tag-black">Black</div>
+            <div class="clock-chip" id="blackClock">10:00</div>
+          </div>
         </div>
 
         <!-- Move list -->
@@ -345,52 +366,101 @@
     const myUserId = "<%= currentUserId %>";
     const gameId = "<%= gameId %>";
     const opponentId = amWhite ? "<%= player2._id %>" : "<%= player1._id %>";
+    let gameOver = false;
 
-    // If server passed an initial FEN, load it before board creation
+    // Server is authoritative: track the last FEN it confirmed and use it to
+    // validate/snap back illegal local attempts.
+    let serverFen = "";
     <% if (initialFen) { %>
-      chess.load("<%= initialFen %>");
+      serverFen = "<%= initialFen %>";
     <% } %>
+    if (serverFen) chess.load(serverFen);
 
-    // Board config
+    // ---- Clocks ----
+    const clockEls = {
+      white: document.getElementById('whiteClock'),
+      black: document.getElementById('blackClock')
+    };
+    let clockState = { whiteMs: 600000, blackMs: 600000, turn: 'white', running: false, lastTick: Date.now() };
+
+    function formatMs(ms) {
+      const total = Math.max(0, Math.ceil(ms / 1000));
+      const m = Math.floor(total / 60);
+      const s = total % 60;
+      return `${m}:${String(s).padStart(2, '0')}`;
+    }
+    function currentClocks() {
+      let whiteMs = clockState.whiteMs;
+      let blackMs = clockState.blackMs;
+      if (clockState.running) {
+        const elapsed = Math.max(0, Date.now() - clockState.lastTick);
+        if (clockState.turn === 'white') whiteMs = Math.max(0, whiteMs - elapsed);
+        else blackMs = Math.max(0, blackMs - elapsed);
+      }
+      return { whiteMs, blackMs };
+    }
+    function renderClocks() {
+      if (!clockEls.white || !clockEls.black) return;
+      const c = currentClocks();
+      clockEls.white.textContent = formatMs(c.whiteMs);
+      clockEls.black.textContent = formatMs(c.blackMs);
+      clockEls.white.classList.toggle('active', clockState.running && clockState.turn === 'white');
+      clockEls.black.classList.toggle('active', clockState.running && clockState.turn === 'black');
+    }
+    function syncClocks(whiteMs, blackMs, turn) {
+      if (typeof whiteMs !== 'number' || typeof blackMs !== 'number') return;
+      clockState = { whiteMs, blackMs, turn: turn || clockState.turn, running: !gameOver, lastTick: Date.now() };
+      renderClocks();
+    }
+    setInterval(renderClocks, 250);
+
+    function stopClocks() {
+      clockState.running = false;
+      renderClocks();
+    }
+
+    // Board config. The browser validates locally only as a hint; every move is
+    // sent to the server, which is the source of truth.
     const boardConfig = {
       draggable: true,
       position: chess.fen(),
       orientation: orientation,
       onDragStart: (square, piece) => {
+        if (gameOver) return false;
         const myColor = amWhite ? 'w' : 'b';
-        // Must be my piece
         if (!piece || piece[0].toLowerCase() !== myColor) return false;
-        // Must be my turn
         if (chess.turn() !== myColor) return false;
         return true;
       },
-      onDrop: (from, to, piece) => {
-        const move = chess.move({ from, to, promotion: 'q' });
-        if (!move) return "snapback";
-        board.position(chess.fen());
-        appendMoveSAN(move.san);
-        socket.emit('playerMove', { gameId: "<%= gameId %>", userId: myUserId, from, to, fen: chess.fen(), san: move.san });
+      onDrop: (from, to) => {
+        if (gameOver) return 'snapback';
+        socket.emit('playerMove', { gameId, from, to });
+        // Let the piece rest on the destination while the server validates.
+        return undefined;
       },
-      onSnapEnd: () => board.position(chess.fen()),
+      onSnapEnd: () => { /* position is reconciled by the server response */ },
       pieceTheme: p => `https://cdnjs.cloudflare.com/ajax/libs/chessboardjs/1.0.0/img/chesspieces/wikipedia/${p}.png`
     };
 
     const board = Chessboard("board", boardConfig);
 
     // Join game room to receive init and opponent moves
-    socket.emit('joinGame', { gameId, userId: myUserId });
+    socket.emit('joinGame', { gameId });
 
     // Initialize board from server state
-    socket.on('initBoard', ({ fen, turn }) => {
+    socket.on('initBoard', ({ fen, turn, whiteMs, blackMs } = {}) => {
       if (fen) {
+        serverFen = fen;
         chess.load(fen);
         board.position(fen);
       }
-      document.getElementById('statusText').textContent = `Turn: ${turn}`;
+      if (turn) document.getElementById('statusText').textContent = `Turn: ${turn}`;
+      syncClocks(whiteMs, blackMs, turn);
     });
 
     let moveCountPly = 0;
     function appendMoveSAN(san) {
+      if (!san) return;
       const movesEl = document.getElementById('moves');
       const rows = movesEl.querySelectorAll('.move-row');
       moveCountPly += 1;
@@ -398,7 +468,8 @@
         const row = document.createElement('div');
         row.className = 'move-row';
         const moveNumber = Math.ceil(moveCountPly / 2);
-        row.innerHTML = `<div class="move-number">${moveNumber}.</div><div class="move-cell">${san}</div><div class="move-cell"></div>`;
+        row.innerHTML = `<div class="move-number">${moveNumber}.</div><div class="move-cell"></div><div class="move-cell"></div>`;
+        row.querySelectorAll('.move-cell')[0].textContent = san;
         movesEl.appendChild(row);
       } else {
         if (rows.length) rows[rows.length - 1].querySelectorAll('.move-cell')[1].textContent = san;
@@ -406,19 +477,34 @@
       movesEl.scrollTop = movesEl.scrollHeight;
     }
 
-    // Opponent moves
-    socket.on('opponentMove', d => {
-      if (d && d.fen) chess.load(d.fen);
-      else if (d.from && d.to) chess.move({ from: d.from, to: d.to, promotion: 'q' });
-      board.position(chess.fen());
+    // Both own (moveAccepted) and opponent (opponentMove) moves carry the full
+    // authoritative state; apply it identically.
+    function applyServerState(d) {
+      if (!d) return;
+      if (d.fen) {
+        serverFen = d.fen;
+        chess.load(d.fen);
+        board.position(d.fen);
+      }
       if (d.san) appendMoveSAN(d.san);
       if (d.turn) document.getElementById('statusText').textContent = `Turn: ${d.turn}`;
+      syncClocks(d.whiteMs, d.blackMs, d.turn);
+    }
+
+    socket.on('moveAccepted', applyServerState);
+    socket.on('opponentMove', applyServerState);
+
+    socket.on('invalidMove', ({ reason } = {}) => {
+      // Revert the optimistic board to the last server-confirmed position.
+      board.position(serverFen || chess.fen());
+      document.getElementById('statusText').textContent = `Move rejected (${reason || 'invalid'})`;
     });
 
-    socket.on('gameEnded', ({ reason, winner }) => {
+    socket.on('gameEnded', ({ reason, winner } = {}) => {
+      gameOver = true;
+      stopClocks();
       const text = winner ? `Game over (${reason}). Winner: ${winner}` : `Game over (${reason}).`;
       document.getElementById('statusText').textContent = text;
-      req.flash('gameover_msg')
     });
 
     // Flip board
@@ -439,23 +525,25 @@
       socket.emit("chatMessage", { senderId: myUserId, receiverId: opponentId, text: txt, gameId });
       input.value = "";
     });
-    socket.on("chatMessage", m => {
-      const div = document.createElement("div");
-      div.className = (String(m.senderId) === String(myUserId)) ? "text-right" : "text-left";
+    function renderChatMessage(m) {
       const mine = String(m.senderId) === String(myUserId);
-      div.innerHTML = `<span class="chat-bubble${mine ? ' mine' : ''}">${m.text}</span>`;
-      document.getElementById("chatWindow").appendChild(div);
+      const wrap = document.createElement("div");
+      wrap.className = mine ? "text-right" : "text-left";
+      const bubble = document.createElement("span");
+      bubble.className = "chat-bubble" + (mine ? " mine" : "");
+      bubble.textContent = m.text;
+      wrap.appendChild(bubble);
+      return wrap;
+    }
+    socket.on("chatMessage", m => {
+      const win = document.getElementById("chatWindow");
+      win.appendChild(renderChatMessage(m));
+      win.scrollTop = win.scrollHeight;
     });
     socket.on("chatHistory", list => {
       const win = document.getElementById("chatWindow");
       win.innerHTML = "";
-      (list || []).forEach(m => {
-        const div = document.createElement("div");
-        const mine = String(m.senderId) === String(myUserId);
-        div.className = mine ? "text-right" : "text-left";
-        div.innerHTML = `<span class=\"chat-bubble${mine ? ' mine' : ''}\">${m.text}</span>`;
-        win.appendChild(div);
-      });
+      (list || []).forEach(m => win.appendChild(renderChatMessage(m)));
       win.scrollTop = win.scrollHeight;
     });
   </script>

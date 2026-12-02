@@ -323,6 +323,7 @@
       <p class="subhead">Enter the email on your account and we'll send a link to choose a new one.</p>
 
       <form action="/auth/recovery" method="POST" class="space-y-5">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <div>
           <label for="email">Email address</label>
           <input
@@ -344,7 +345,7 @@
       </form>
 
       <div class="signin-link">
-        <span>Remember your password?</span> <a href="/login">Sign in</a>
+        <span>Remember your password?</span> <a href="/auth/login">Sign in</a>
       </div>
 
       <div class="security-note">

@@ -26,7 +26,7 @@ ChessLuck is a multiplayer chess-inspired web app with an experimental twist: pl
 - Socket.IO
 - EJS templates
 - `chess.js` and `chessboard.js`
-- `dotenv`, `bcryptjs`, `jsonwebtoken`
+- `dotenv`, `connect-mongo` (Mongo-backed sessions)
 
 ## Repository Structure
 
@@ -69,10 +69,33 @@ ChessLuck is a multiplayer chess-inspired web app with an experimental twist: pl
 Create a `.env` file in the project root and add the values your app needs, for example:
 
 ```bash
-MONGODB_URI=your_mongo_connection_string
+PORT=5000
+DATABASE_LOCAL=mongodb://localhost:27017/chessluck
 SESSION_SECRET=your_session_secret
-EMAIL_USER=your_email@example.com
-EMAIL_PASS=your_email_password
+# Set to true only when serving over HTTPS
+SESSION_COOKIE_SECURE=false
+Gmail_Email=your_email@example.com
+Gmail_Password=your_email_app_password
+```
+
+Notes:
+
+- `SESSION_SECRET` and `DATABASE_LOCAL` are required at startup.
+- Email verification is enforced at login. Signing up sends a verification link;
+  unverified accounts cannot log in until they visit `/auth/verify/<token>`.
+  If email is not configured, use the resend form (`POST /auth/verify/resend`).
+- Sessions are stored in MongoDB via `connect-mongo` (shared with Socket.IO).
+- All state-changing form posts require the `_csrf` token rendered by the views.
+- The browser loads a custom chess rules engine (`public/js/chess.js`), while the
+  server validates moves with the npm `chess.js` package. The two are kept in
+  sync through server-authoritative moves; this duplication is intentional for now.
+
+## Tests
+
+Run the unit tests (no database required):
+
+```bash
+npm test
 ```
 
 ## Contributing

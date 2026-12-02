@@ -390,7 +390,8 @@
                 <h1>Set your new password</h1>
                 <p class="subhead">Choose something you don't use anywhere else. You'll use it to sign back in from now on.</p>
 
-                <form id="passwordForm" action="/reset/<%=token%>" method="POST">
+                <form id="passwordForm" action="/auth/reset/<%= token %>" method="POST">
+                                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                     <!-- New Password -->
                     <div class="mb-5">
                         <label for="newPassword">New password</label>

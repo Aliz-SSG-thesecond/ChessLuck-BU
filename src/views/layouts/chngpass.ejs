@@ -377,6 +377,7 @@
                 <p class="subhead">Choose something you don't use anywhere else. You'll need it the next time you sign in.</p>
 
                 <form id="passwordForm" action="/auth/changepassword" method="POST">
+                                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                     <!-- New Password -->
                     <div class="mb-5">
                         <label for="newPassword">New password</label>

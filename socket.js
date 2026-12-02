@@ -1,237 +1,156 @@
 const { Server } = require("socket.io");
+const passport = require("passport");
 const Message = require("./src/models/Message");
 const Game = require("./src/models/Games");
-const User = require("./src/models/User");
-const { Chess } = require("chess.js");
+const logger = require("./src/logger");
+const { loadGameForUser, idOf } = require("./src/services/gameAccess");
+const { applyMove, resignGame, clockPayload, expireIfNeeded } = require("./src/services/gameplay");
+const { areFriends } = require("./src/controllers/friendsController");
+const { chatTextSchema } = require("./src/validation/schemas");
 
-function initSocket(server) {
-    const io = new Server(server);
+function wrap(middleware) {
+  return (socket, next) => middleware(socket.request, {}, next);
+}
 
-    io.on("connection", (socket) => {
-        console.log("a user connected:", socket.id);
+function dmRoom(a, b) {
+  const ids = [String(a), String(b)].sort();
+  return `dm-${ids[0]}-${ids[1]}`;
+}
 
-        socket.on("registerUser", (userId) => {
-            console.log(`🟢 Registered user ${userId} with socket ${socket.id}`);
-            socket.join(userId.toString());
-        });
+function initSocket(server, sessionMiddleware) {
+  const io = new Server(server);
 
-        socket.on("joinChat", ({ gameId }) => {
-            const roomId = `chat-${gameId}`;
-            socket.join(roomId);
-            console.log(`User joined chat room: ${roomId}`);
-        });
+  io.use(wrap(sessionMiddleware));
+  io.use(wrap(passport.initialize()));
+  io.use(wrap(passport.session()));
+  io.use((socket, next) => {
+    if (!socket.request.user) return next(new Error("unauthorized"));
+    return next();
+  });
 
-        socket.on("chatMessage", async (msg) => {
-            try {
-                const { senderId, receiverId, text, gameId } = msg;
-                const roomId = `chat-${gameId}`;
+  io.on("connection", (socket) => {
+    const user = socket.request.user;
+    socket.join(String(user._id));
+    logger.info({ userId: String(user._id) }, "socket connected");
 
-                const message = await Message.create({
-                    gameId,
-                    sender: senderId,
-                    receiver: receiverId,
-                    text,
-                    time: new Date()
-                });
-
-                io.to(roomId).emit("chatMessage", {
-                    text: message.text,
-                    time: message.time,
-                    senderId: message.sender.toString()
-                });
-            } catch (err) {
-                console.error("Error saving message:", err);
-            }
-        });
-
-        socket.on("joinGame", async ({ gameId, userId }) => {
-            try {
-                socket.join(gameId);
-                console.log(`🎮 User ${userId} joined game room: ${gameId}`);
-
-                const game = await Game.findById(gameId).populate("player1Deck player2Deck");
-                if (!game) return;
-
-
-                function expandRow(row) {
-                    let out = "";
-                    for (const ch of row) {
-                        if (/\d/.test(ch)) out += "1".repeat(Number(ch)); else out += ch;
-                    }
-                    return out;
-                }
-                function compressRow(row) {
-                    let out = ""; let run = 0;
-                    for (const ch of row) {
-                        if (ch === '1') run++; else { if (run) { out += String(run); run = 0; } out += ch; }
-                    }
-                    if (run) out += String(run);
-                    return out;
-                }
-                function normalizeRankString(rank) {
-                    if (!rank) return "8";
-                    const firstField = String(rank).split(" ")[0];
-                    const row = firstField.includes('/') ? firstField.split('/')[0] : firstField;
-                    const expanded = expandRow(row);
-                    return expanded.slice(0, 8).padEnd(8, '1');
-                }
-                function buildInitialFenFromDecks(whiteBackRank, blackBackRank) {
-                    const w = normalizeRankString(whiteBackRank).toUpperCase();
-                    const b = normalizeRankString(blackBackRank).toLowerCase();
-                    const rows = [
-                        compressRow(b),          
-                        'p'.repeat(8),          
-                        '8',                   
-                        '8',                    
-                        '8',                     
-                        '8',                    
-                        'P'.repeat(8),           
-                        compressRow(w)          
-                    ];
-                    return rows.join('/') + ' w KQkq - 0 1';
-                }
-
-
-                if (!game.boardState && game.player1Deck && game.player2Deck) {
-                    game.boardState = buildInitialFenFromDecks(game.player1Deck.fenRank, game.player2Deck.fenRank);
-                    game.turn = "white";
-                    game.state = "playing";
-                    await game.save();
-                }
-
-                socket.emit("initBoard", { fen: game.boardState, turn: game.turn });
-
-                try {
-                    const msgs = await Message.find({ gameId }).sort({ time: 1 }).limit(50);
-                    socket.emit("chatHistory", msgs.map(m => ({
-                        text: m.text,
-                        time: m.time,
-                        senderId: m.sender.toString()
-                    })));
-                } catch (e) {
-                    console.error("❌ Error sending chat history:", e);
-                }
-            } catch (err) {
-                console.error("❌ Error joining game:", err);
-            }
-        });
-
-        socket.on("playerMove", async ({ gameId, userId, from, to, fen }) => {
-            try {
-                const game = await Game.findById(gameId);
-                if (!game) return;
-
-                const chess = new Chess();
-                if (game.boardState) chess.load(game.boardState);
-
-                const isWhite = userId && game.player1 && String(game.player1) === String(userId);
-                const expectedTurn = chess.turn() === 'w';
-                if ((isWhite && !expectedTurn) || (!isWhite && expectedTurn)) {
-                    socket.emit("invalidMove", { from, to, reason: "not_your_turn" });
-                    return;
-                }
-
-                const move = chess.move({ from, to, promotion: "q" });
-                if (!move) {
-                    socket.emit("invalidMove", { from, to });
-                    return;
-                }
-
-                game.boardState = chess.fen();
-                game.turn = chess.turn() === "w" ? "white" : "black";
-                game.moves.push({ from, to, piece: move.piece });
-                await game.save();
-
-                socket.to(gameId).emit("opponentMove", {
-                    from,
-                    to,
-                    fen: chess.fen(),
-                    turn: game.turn,
-                    san: move.san
-                });
-
-
-
-                if (chess.isGameOver()) {
-                    let winner = null, loser = null, reason = "draw";
-
-                    if (chess.isCheckmate()) {
-                        const whitePlayerId = game.player1.toString();
-                        const blackPlayerId = game.player2.toString();
-                        winner = move.color === "w" ? whitePlayerId : blackPlayerId;
-                        loser = move.color === "w" ? blackPlayerId : whitePlayerId;
-                        reason = "checkmate";
-                    }
-
-                    game.winner = winner;
-                    game.loser = loser;
-                    game.state = "finished";
-                    game.endedAt = new Date();
-                    game.isDraw = !winner;
-                    await game.save();
-
-                    if (winner) {
-                        const winnerUser = await User.findById(winner);
-                        const loserUser = await User.findById(loser);
-                        winnerUser.wins += 1;
-                        loserUser.losses += 1;
-                        await winnerUser.save();
-                        await loserUser.save();
-                    } else {
-                        const player1User = await User.findById(game.player1);
-                        const player2User = await User.findById(game.player2);
-                        player1User.draws += 1;
-                        player2User.draws += 1;
-                        await player1User.save();
-                        await player2User.save();
-                    }
-
-                    io.to(gameId).emit("gameEnded", { reason, winner: winner ? winner.toString() : null });
-
-
-                    try { await Message.deleteMany({ gameId }); } catch (e) { console.error('❌ Error deleting chat for game', e); }
-                }
-            } catch (err) {
-                console.error("❌ Error processing move:", err);
-            }
-        });
-
-        socket.on("resign", async ({ gameId, playerId }) => {
-            try {
-                const game = await Game.findById(gameId);
-                if (!game) return;
-
-                const winner = game.player1.equals(playerId) ? game.player2 : game.player1;
-                const loser = playerId;
-
-                game.winner = winner;
-                game.loser = loser;
-                game.state = "finished";
-                game.endedAt = new Date();
-                await game.save();
-
-                const winnerUser = await User.findById(winner);
-                const loserUser = await User.findById(loser);
-                winnerUser.wins += 1;
-                loserUser.losses += 1;
-                await winnerUser.save();
-                await loserUser.save();
-
-                io.to(gameId).emit("gameEnded", {
-                    reason: "resignation",
-                    winner: winner.toString()
-                });
-            } catch (err) {
-                console.error("❌ Error handling resignation:", err);
-            }
-        });
-
-        socket.on("disconnect", () => {
-            console.log("user disconnected:", socket.id);
-        });
+    socket.on("joinChat", async (payload = {}) => {
+      try {
+        if (payload.gameId) {
+          const game = await loadGameForUser(payload.gameId, user._id);
+          if (!game) return;
+          socket.join(`chat-${game._id}`);
+          return;
+        }
+        if (payload.friendId && (await areFriends(user._id, payload.friendId))) {
+          socket.join(dmRoom(user._id, payload.friendId));
+        }
+      } catch (err) {
+        logger.error({ err }, "join chat failed");
+      }
     });
 
-    return io;
+    socket.on("chatMessage", async (payload = {}) => {
+      try {
+        const parsed = chatTextSchema.validate(payload.text);
+        if (parsed.error) return;
+
+        if (payload.gameId) {
+          const game = await loadGameForUser(payload.gameId, user._id);
+          if (!game) return;
+          const receiver = idOf(game.player1) === String(user._id) ? game.player2 : game.player1;
+          const message = await Message.create({
+            gameId: game._id,
+            sender: user._id,
+            receiver,
+            text: parsed.value,
+            time: new Date(),
+          });
+          io.to(`chat-${game._id}`).emit("chatMessage", {
+            text: message.text,
+            time: message.time,
+            senderId: String(user._id),
+          });
+          return;
+        }
+
+        if (payload.friendId && (await areFriends(user._id, payload.friendId))) {
+          const message = await Message.create({
+            sender: user._id,
+            receiver: payload.friendId,
+            text: parsed.value,
+            time: new Date(),
+          });
+          io.to(dmRoom(user._id, payload.friendId)).emit("chatMessage", {
+            text: message.text,
+            time: message.time,
+            senderId: String(user._id),
+          });
+        }
+      } catch (err) {
+        logger.error({ err }, "chat message failed");
+      }
+    });
+
+    socket.on("joinGame", async ({ gameId } = {}) => {
+      try {
+        const game = await Game.findById(gameId).populate("player1Deck player2Deck");
+        if (!game || idOf(game.player1) !== String(user._id) && idOf(game.player2) !== String(user._id)) {
+          return;
+        }
+        socket.join(String(game._id));
+
+        const ended = await expireIfNeeded(game, user._id);
+        if (ended) {
+          io.to(String(game._id)).emit("gameEnded", ended);
+          return;
+        }
+
+        socket.emit("initBoard", clockPayload(game));
+        const msgs = await Message.find({ gameId: game._id }).sort({ time: 1 }).limit(50);
+        socket.emit(
+          "chatHistory",
+          msgs.map((message) => ({
+            text: message.text,
+            time: message.time,
+            senderId: String(message.sender),
+          }))
+        );
+      } catch (err) {
+        logger.error({ err }, "join game failed");
+      }
+    });
+
+    socket.on("playerMove", async ({ gameId, from, to } = {}) => {
+      try {
+        const result = await applyMove(gameId, user._id, { from, to });
+        if (!result.ok) {
+          if (result.ended) io.to(String(gameId)).emit("gameEnded", result.ended);
+          else socket.emit("invalidMove", { from, to, reason: result.error });
+          return;
+        }
+        socket.to(String(gameId)).emit("opponentMove", result.payload);
+        socket.emit("moveAccepted", result.payload);
+        if (result.payload.ended) io.to(String(gameId)).emit("gameEnded", result.payload.ended);
+      } catch (err) {
+        logger.error({ err }, "player move failed");
+      }
+    });
+
+    socket.on("resign", async ({ gameId } = {}) => {
+      try {
+        const result = await resignGame(gameId, user._id);
+        if (result.ok) io.to(String(gameId)).emit("gameEnded", result.ended);
+      } catch (err) {
+        logger.error({ err }, "resign failed");
+      }
+    });
+
+    socket.on("disconnect", () => {
+      logger.info({ userId: String(user._id) }, "socket disconnected");
+    });
+  });
+
+  return io;
 }
 
 module.exports = initSocket;
